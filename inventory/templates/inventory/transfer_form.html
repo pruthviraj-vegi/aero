@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% load custom_filters %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ title }}</h1>
+    <p class="page-sub">Move stock between your stores safely</p>
+  </div>
+  <div class="breadcrumb">
+    <a href="{% url 'inventory:list' %}">Inventory</a>
+    <i data-icon="chevronRight"></i>
+    <a href="{% url 'inventory:detail' product.pk %}">{{ product.part_name }}</a>
+    <i data-icon="chevronRight"></i>
+    <span>Transfer Stock</span>
+  </div>
+</div>
+
+<div class="content">
+  <div class="page active">
+    <div class="form-container">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Transfer Inventory</div>
+            <div class="card-sub">{{ product.part_name }} ({{ product.company_name }})</div>
+          </div>
+          <a href="{% url 'inventory:detail' product.pk %}" class="btn btn-secondary btn-sm">Cancel</a>
+        </div>
+        
+        <div class="card-body form-body">
+          <form method="post" novalidate>
+            {% csrf_token %}
+
+            <div class="form-section">
+              <div class="form-section-title">Transfer Movement</div>
+              <p class="info-secondary" style="margin-bottom: 12px; font-size: 13px;">
+                Choose the source store (that currently has stock) and select where the stock is going to.
+              </p>
+              
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="{{ form.from_store.id_for_label }}">
+                    From Store <span>*</span>
+                  </label>
+                  {{ form.from_store }}
+                  {% if form.from_store.errors %}
+                  <div class="form-feedback"><div class="form-error">{{ form.from_store.errors }}</div></div>
+                  {% endif %}
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="{{ form.to_store.id_for_label }}">
+                    To Store <span>*</span>
+                  </label>
+                  {{ form.to_store }}
+                  {% if form.to_store.errors %}
+                  <div class="form-feedback"><div class="form-error">{{ form.to_store.errors }}</div></div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="{{ form.quantity.id_for_label }}">
+                    Transfer Quantity ({{ product.get_uom_display }}) <span>*</span>
+                  </label>
+                  {{ form.quantity }}
+                  {% if form.quantity.errors %}
+                  <div class="form-feedback"><div class="form-error">{{ form.quantity.errors }}</div></div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="form-grid">
+                <div class="form-group" style="grid-column: 1 / -1;">
+                  <label class="form-label" for="{{ form.notes.id_for_label }}">Reason / Notes</label>
+                  {{ form.notes }}
+                  {% if form.notes.errors %}
+                  <div class="form-feedback"><div class="form-error">{{ form.notes.errors }}</div></div>
+                  {% endif %}
+                </div>
+              </div>
+            </div>
+
+            <div class="divider form-divider"></div>
+            
+            <div class="form-actions">
+              <a href="{% url 'inventory:detail' product.pk %}" class="btn btn-secondary">Cancel</a>
+              <button type="submit" class="btn btn-primary">Process Transfer</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  $(document).ready(function() {
+      $('#{{ form.from_store.id_for_label }}').select2({
+          width: '100%',
+          placeholder: 'Search and Select Store'
+      });
+      $('#{{ form.to_store.id_for_label }}').select2({
+          width: '100%',
+          placeholder: 'Search and Select Store'
+      });
+  });
+</script>
+{% endblock %}

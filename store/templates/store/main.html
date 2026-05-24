@@ -1,0 +1,99 @@
+{% extends "base.html" %}
+{% load static %}
+{% load custom_filters %}
+
+{% block title %}Stores — GarageFlow{% endblock %}
+
+{% block content %}
+<!-- Page header -->
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Stores</h1>
+    <p class="page-sub">Manage store / branch records</p>
+  </div>
+  <div class="breadcrumb">
+    Dashboard <i data-icon="chevronRight"></i> <span>Stores</span>
+  </div>
+</div>
+
+<!-- Content -->
+<div class="content">
+
+  <!-- ══ STORES ══ -->
+  <div class="page active" id="page-stores">
+    <form class="page-actions" id="store-search-form" onsubmit="return false;">
+      <div class="filters-row">
+        <div class="search-box search-box-wide">
+          <i data-icon="search"></i>
+          <input type="search" name="q" value="{{ search_query }}" placeholder="Search stores…" autofocus autocomplete="off"/>
+        </div>
+        <button type="submit" class="btn btn-primary" onclick="reloadTable('store-table')">
+          <i data-icon="search"></i>
+          Search
+        </button>
+      </div>
+      {% if perms.store.add_store %}
+      <a href="{% url 'store:add' %}" class="btn btn-primary">
+        <i data-icon="plus"></i>
+        Add Store
+      </a>
+      {% endif %}
+    </form>
+
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">Store Records</div>
+        <span class="info-secondary">{{ stores_count }} stores registered</span>
+      </div>
+      <div class="table-wrap">
+        <table id="store-table">
+          <thead>
+            <tr>
+              <th data-sort="name">Store</th>
+              <th data-sort="code">Code</th>
+              <th data-sort="type">Type</th>
+              <th>Email</th>
+              <th>Phone</th>
+              <th>Status</th>
+              <th data-sort="created_at">Created</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="store-table-body">
+            <!-- Data loaded via AJAX (fetchData.js) -->
+            <tr>
+                <td colspan="8" class="text-center loading-cell">
+                    <div class="loading">
+                        <i class="fas fa-spinner fa-spin"></i> Loading...
+                    </div>
+                </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <!-- Pagination Container -->
+      <div id="store-table_pagination"></div>
+    </div>
+
+  </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    document.addEventListener("DOMContentLoaded", function() {
+        initTableAjax(
+            'store-search-form', 
+            'store-table', 
+            '{% url "store:fetch" %}', 
+            {
+                method: 'GET',
+                debounceDelay: 400,
+                placeholder: 'Loading stores...'
+            }
+        );
+        initTableSorting('store-table');
+    });
+</script>
+{% endblock extra_js %}

@@ -1,0 +1,60 @@
+{% load static %}
+{% load custom_filters %}
+
+{% for s in page_obj %}
+<tr>
+    <!-- Store -->
+    <td>
+    <div class="cell-profile">
+        <div class="avatar blue">
+        {{ s.name|first|upper }}
+        </div>
+        <div class="info-stacked">
+        <div class="info-primary">{{ s.name }}</div>
+        <div class="info-secondary">{{ s.parent.name|default:"-" }}</div>
+        </div>
+    </div>
+    </td>
+    <!-- Code -->
+    <td class="td-mono">{{ s.code }}</td>
+    <!-- Type -->
+    <td>
+    <span class="badge badge-{{ s.type|lower }}">{{ s.get_type_display }}</span>
+    </td>
+    <!-- Email -->
+    <td class="info-secondary">{{ s.email|default:"-" }}</td>
+    <!-- Phone -->
+    <td class="td-mono">{{ s.phone|phone_number|default:"-" }}</td>
+    <!-- Status -->
+    <td>
+    {% if s.is_active %}
+        <span class="badge badge-active">Active</span>
+    {% else %}
+        <span class="badge badge-inactive">Inactive</span>
+    {% endif %}
+    </td>
+    <!-- Created -->
+    <td class="info-secondary">
+    {{ s.created_at|date:"M d, Y" }}
+    </td>
+    <!-- Actions -->
+    <td>
+    <div class="action-buttons">
+        {% if perms.store.change_store %}
+        <a href="{% url 'store:edit' s.pk %}" class="action-btn edit" title="Edit">
+        <i data-icon="edit"></i>
+        </a>
+        {% endif %}
+        {% if perms.store.delete_store %}
+        <a href="{% url 'store:delete' s.pk %}" class="action-btn delete" title="Delete">
+        <i data-icon="trash"></i>
+        </a>
+        {% endif %}
+    </div>
+    </td>
+</tr>
+{% empty %}
+<tr>
+    <td colspan="8" class="info-secondary text-center">No stores found.</td>
+</tr>
+{% endfor %}

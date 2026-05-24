@@ -1,0 +1,289 @@
+{% extends "base.html" %}
+{% load custom_filters %}
+
+{% block title %}{{ title }}{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h1 class="page-title">{{ title }}</h1>
+    <p class="page-sub">Move multiple products from one store to another in a single sweep.</p>
+  </div>
+  <div class="breadcrumb">
+    <a href="{% url 'inventory:list' %}">Inventory</a>
+    <i data-icon="chevronRight"></i>
+    <span>Bulk Transfer</span>
+  </div>
+</div>
+
+<div class="content">
+  <div class="page active">
+    
+    <!-- We build out the POST form manually using standard HTML inputs -->
+    <form method="post" id="bulk-transfer-form">
+      {% csrf_token %}
+      
+      <div class="card" style="margin-bottom: 20px;">
+        <div class="card-header">
+          <div class="card-title">Transfer Source & Destination</div>
+        </div>
+        <div class="card-body">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="from_store">From Store <span>*</span></label>
+              <select name="from_store" id="from_store" class="form-select" required>
+                <option value="">-- Select Source Store --</option>
+                {% for store in stores %}
+                  <option value="{{ store.pk }}">{{ store.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            
+            <div class="form-group">
+              <label class="form-label" for="to_store">To Store <span>*</span></label>
+              <select name="to_store" id="to_store" class="form-select" required>
+                <option value="">-- Select Destination Store --</option>
+                {% for store in stores %}
+                  <option value="{{ store.pk }}">{{ store.name }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label class="form-label" for="notes">General Notes</label>
+              <textarea name="notes" id="notes" class="form-input" rows="2" placeholder="Optional notes for this bulk transfer..."></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Products to Transfer</div>
+            <span class="info-secondary">Add rows for each product</span>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="addTransferRow()">
+            <i data-icon="plus"></i> Add Product
+          </button>
+        </div>
+        <div class="table-wrap" style="overflow: visible;">
+          <table id="bulk-transfer-table">
+            <thead>
+              <tr>
+                <th style="width: 60%;">Product</th>
+                <th style="width: 30%;">Quantity</th>
+                <th style="width: 10%; text-align:right;">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="transfer-tbody">
+              <!-- Dynamic rows will be injected here -->
+            </tbody>
+          </table>
+        </div>
+        <div class="card-body" style="text-align: right; border-top: 1px solid var(--border);">
+            <a href="{% url 'inventory:list' %}" class="btn btn-secondary" style="margin-right: 8px;">Cancel</a>
+            <button type="submit" class="btn btn-primary" id="btn-submit">Execute Transfer</button>
+        </div>
+      </div>
+      
+    </form>
+    
+  </div>
+</div>
+
+<!-- Template for a single row (hidden) -->
+<template id="row-template">
+  <tr>
+    <td>
+      <select name="product_id[]" class="form-select" required>
+        <option value="">-- Select Product --</option>
+      </select>
+    </td>
+    <td>
+      <input type="number" name="quantity[]" class="form-input td-mono" min="0.01" step="0.01" placeholder="Qty" required>
+    </td>
+    <td style="text-align: right; vertical-align: middle;">
+      <button type="button" class="action-btn delete" title="Remove" onclick="removeTransferRow(this)">
+        <i data-icon="trash"></i>
+      </button>
+    </td>
+  </tr>
+</template>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  // ── State ────────────────────────────────────────────────────────────
+  let currentProducts = [];  // currently loaded product list for selected from_store
+
+  $(document).ready(function() {
+      $('#from_store').select2({ width: '100%', placeholder: 'Search and Select Source Store' });
+      $('#to_store').select2({ width: '100%', placeholder: 'Search and Select Destination Store' });
+
+      // On from_store change — also rebuild to_store excluding the selected source
+      $('#from_store').on('change', function() {
+          const storeId = $(this).val();
+          filterToStore(storeId);
+          if (storeId) {
+              fetchStoreInventory(storeId);
+          } else {
+              currentProducts = [];
+              rebuildProductSelects([]);
+          }
+      });
+
+      // Pre-fetch if from_store is pre-selected (e.g. after validation error)
+      const preSelectedStore = $('#from_store').val();
+      if (preSelectedStore) {
+          filterToStore(preSelectedStore);
+          fetchStoreInventory(preSelectedStore);
+      } else {
+          addTransferRow(); // seed one empty row
+      }
+  });
+
+  // ── Filter to_store to exclude the selected from_store ─────────────────
+  function filterToStore(excludeId) {
+      const toSelect = $('#to_store');
+      const currentVal = toSelect.val();
+
+      // Destroy and rebuild to properly exclude the source store
+      if (toSelect.hasClass('select2-hidden-accessible')) {
+          toSelect.select2('destroy');
+      }
+
+      toSelect.find('option').remove();
+
+      const allStores = [
+          {% for store in stores %} { id: "{{ store.pk }}", name: "{{ store.name|escapejs }}" }, {% endfor %}
+      ];
+
+      toSelect.append('<option value="">-- Select Destination Store --</option>');
+      allStores.forEach(function(store) {
+          if (String(store.id) !== String(excludeId)) {
+              const selected = currentVal && String(currentVal) === String(store.id) ? ' selected' : '';
+              toSelect.append(`<option value="${store.id}"${selected}>${store.name}</option>`);
+          }
+      });
+
+      toSelect.select2({ width: '100%', placeholder: 'Search and Select Destination Store' });
+  }
+
+  // ── Fetch products for selected source store ──────────────────────────
+  async function fetchStoreInventory(storeId) {
+      try {
+          const res = await fetch(`/inventory/api/store-inventory/?store_id=${storeId}`, {
+              headers: { 'X-Requested-With': 'XMLHttpRequest' }
+          });
+          const json = await res.json();
+          if (json.success) {
+              currentProducts = json.products;
+              rebuildProductSelects(currentProducts);
+          } else {
+              showToast(json.error || 'Failed to load inventory', 'error');
+              currentProducts = [];
+              rebuildProductSelects([]);
+          }
+      } catch (err) {
+          console.error(err);
+          showToast('Failed to load inventory for selected store', 'error');
+          currentProducts = [];
+          rebuildProductSelects([]);
+      }
+  }
+
+  // ── Rebuild all product selects with new product list ─────────────────
+  function rebuildProductSelects(products) {
+      const selects = document.querySelectorAll('select[name="product_id[]"]');
+      selects.forEach(function(sel) {
+          const currentVal = sel.value;
+          // Destroy Select2 so we can modify DOM
+          if ($(sel).hasClass('select2-hidden-accessible')) {
+              $(sel).select2('destroy');
+          }
+          sel.innerHTML = '<option value="">-- Select Product --</option>';
+          products.forEach(function(p) {
+              const opt = document.createElement('option');
+              opt.value = p.id;
+              opt.textContent = `${p.part_name} (${p.company_name}) — Stock: ${p.stock} ${p.uom}`;
+              opt.dataset.stock = p.stock;
+              sel.appendChild(opt);
+          });
+          // Restore selection if it still exists
+          if (currentVal && Array.from(sel.options).some(o => o.value === currentVal)) {
+              sel.value = currentVal;
+          }
+          // Re-init Select2
+          $(sel).select2({ width: '100%', placeholder: '-- Select Product --' });
+      });
+  }
+
+  // ── Add a new empty row ────────────────────────────────────────────────
+  function addTransferRow() {
+      const tbody = document.getElementById('transfer-tbody');
+      const template = document.getElementById('row-template');
+      const clone = template.content.cloneNode(true);
+      tbody.appendChild(clone);
+
+      const selects = tbody.querySelectorAll('select[name="product_id[]"]');
+      const newSelect = selects[selects.length - 1];
+
+      // Populate with current product list
+      if (currentProducts.length > 0) {
+          rebuildProductSelectsForSingleSelect(newSelect, currentProducts);
+      }
+
+      $(newSelect).select2({ width: '100%', placeholder: '-- Select Product --' });
+  }
+
+  // ── Rebuild for a single newly cloned select (used by addTransferRow) ──
+  function rebuildProductSelectsForSingleSelect(sel, products) {
+      if ($(sel).hasClass('select2-hidden-accessible')) {
+          $(sel).select2('destroy');
+      }
+      sel.innerHTML = '<option value="">-- Select Product --</option>';
+      products.forEach(function(p) {
+          const opt = document.createElement('option');
+          opt.value = p.id;
+          opt.textContent = `${p.part_name} (${p.company_name}) — Stock: ${p.stock} ${p.uom}`;
+          opt.dataset.stock = p.stock;
+          sel.appendChild(opt);
+      });
+  }
+
+  // ── Remove row ────────────────────────────────────────────────────────
+  function removeTransferRow(btn) {
+      const row = btn.closest('tr');
+      const select = row.querySelector('select');
+      if (select && $(select).hasClass('select2-hidden-accessible')) {
+          $(select).select2('destroy');
+      }
+      row.remove();
+  }
+
+  // ── Clear quantities when store changes ──────────────────────────────
+  function clearQuantities() {
+      document.querySelectorAll('input[name="quantity[]"]').forEach(function(inp) {
+          inp.value = '';
+      });
+  }
+
+  // ── Validation ────────────────────────────────────────────────────────
+  document.getElementById('bulk-transfer-form').addEventListener('submit', function(e) {
+      if (document.getElementById('from_store').value === document.getElementById('to_store').value) {
+          e.preventDefault();
+          showToast('Source and Destination stores cannot be the same!');
+          return false;
+      }
+      if (!document.getElementById('from_store').value) {
+          e.preventDefault();
+          showToast('Please select a source store.');
+          return false;
+      }
+      return true;
+  });
+</script>
+{% endblock %}
